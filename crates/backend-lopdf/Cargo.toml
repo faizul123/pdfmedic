@@ -1,0 +1,10 @@
+[package]
+name = "backend-lopdf"
+version.workspace = true
+edition.workspace = true
+description = "Pure-Rust PDF backend: lopdf (parsing, text, images, metadata) + hayro (rendering)"
+
+[dependencies]
+pipeline-core = { path = "../pipeline-core" }
+lopdf = "0.47.0"
+hayro = "0.9.0"

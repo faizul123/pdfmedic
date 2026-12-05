@@ -1,0 +1,7 @@
+[env]
+# mupdf -> font-kit -> fontconfig: load libfontconfig.so.1 at runtime instead of
+# linking (no fontconfig dev package / .pc file needed).
+RUST_FONTCONFIG_DLOPEN = "1"
+# mupdf-sys runs bindgen; only the libclang runtime is installed (no clang
+# resource headers), so give it GCC's builtin headers (stddef.h, stdarg.h...).
+BINDGEN_EXTRA_CLANG_ARGS = "-I/usr/lib/gcc/x86_64-linux-gnu/13/include"

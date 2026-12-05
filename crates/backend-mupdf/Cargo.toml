@@ -1,0 +1,9 @@
+[package]
+name = "backend-mupdf"
+version.workspace = true
+edition.workspace = true
+description = "MuPDF backend (mupdf-rs, MuPDF built from source and linked statically). AGPL-3.0."
+
+[dependencies]
+pipeline-core = { path = "../pipeline-core" }
+mupdf = "0.8.0"

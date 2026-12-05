@@ -15,11 +15,22 @@ pub struct PdfiumBackend {
 
 impl PdfiumBackend {
     /// Load libpdfium from `lib_dir` (a directory containing `libpdfium.so`).
+    ///
+    /// `pdfium-render` keeps the library bindings in a process-wide global that can be set
+    /// only once, so a second backend in the same process reuses the loaded library (and
+    /// ignores `lib_dir`). Loading is serialised: two threads binding at once would each load
+    /// a copy, and dropping the losing copy calls `FPDF_DestroyLibrary` on the shared library.
     pub fn from_dir(lib_dir: impl AsRef<Path>) -> Result<Self> {
+        static LOAD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = LOAD.lock().unwrap_or_else(|e| e.into_inner());
         let lib: PathBuf = Pdfium::pdfium_platform_library_name_at_path(lib_dir.as_ref());
-        let bindings = Pdfium::bind_to_library(&lib)
-            .map_err(|e| Error::Backend(format!("cannot load {}: {e}", lib.display())))?;
-        Ok(Self { pdfium: Pdfium::new(bindings) })
+        let pdfium = match Pdfium::bind_to_library(&lib) {
+            Ok(bindings) => Pdfium::new(bindings),
+            // Already bound in this process: `default()` reuses the existing bindings.
+            Err(PdfiumError::PdfiumLibraryBindingsAlreadyInitialized) => Pdfium::default(),
+            Err(e) => return Err(Error::Backend(format!("cannot load {}: {e}", lib.display()))),
+        };
+        Ok(Self { pdfium })
     }
 }
 
@@ -350,5 +361,39 @@ impl PdfDoc for PdfiumDoc<'_> {
         }
         let (best, n) = buckets.iter().enumerate().max_by_key(|(_, n)| **n).map(|(i, n)| (i, *n)).unwrap();
         Ok(Some(((best as u16) * 90, n as f32 / total as f32)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lib_dir() -> Option<PathBuf> {
+        let d = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../libs/pdfium/lib");
+        d.join("libpdfium.so").exists().then_some(d)
+    }
+
+    /// Regression: a second backend in one process used to fail with
+    /// `PdfiumLibraryBindingsAlreadyInitialized` (bench workers, accuracy pass).
+    #[test]
+    fn many_backends_in_one_process() {
+        let Some(dir) = lib_dir() else {
+            eprintln!("libpdfium.so not found; skipping");
+            return;
+        };
+        let pdf = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/mixed.pdf");
+        for _ in 0..2 {
+            let be = PdfiumBackend::from_dir(&dir).expect("sequential load");
+            assert!(be.open(&pdf).unwrap().page_count() > 0);
+        }
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| {
+                    let be = PdfiumBackend::from_dir(&dir).expect("concurrent load");
+                    let doc = be.open(&pdf).unwrap();
+                    doc.render_page(0, 50.0, 1024).unwrap();
+                });
+            }
+        });
     }
 }
