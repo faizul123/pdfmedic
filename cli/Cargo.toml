@@ -6,6 +6,8 @@ edition.workspace = true
 [dependencies]
 pipeline-core = { path = "../crates/pipeline-core" }
 backend-pdfium = { path = "../crates/backend-pdfium" }
+backend-lopdf = { path = "../crates/backend-lopdf" }
+backend-mupdf = { path = "../crates/backend-mupdf", optional = true }
 stage-metadata = { path = "../crates/stage-metadata" }
 stage-render = { path = "../crates/stage-render" }
 stage-blank = { path = "../crates/stage-blank" }
@@ -13,10 +15,16 @@ export = { path = "../crates/export" }
 clap = { version = "4.6.9", features = ["derive", "env"] }
 anyhow = "1.0.104"
 serde_json = "1.0.154"
+serde = { version = "1.0.229", features = ["derive"] }
 stage-quality = { path = "../crates/stage-quality" }
 stage-orient = { path = "../crates/stage-orient" }
 stage-extract = { path = "../crates/stage-extract" }
 stage-profile = { path = "../crates/stage-profile" }
 stage-pixels = { path = "../crates/stage-pixels" }
 ocr-oar = { path = "../crates/ocr-oar" }
+ocr-vl = { path = "../crates/ocr-vl" }
 stage-ocr = { path = "../crates/stage-ocr" }
+
+[features]
+# MuPDF backend: builds MuPDF from C source (a few minutes) and is AGPL-3.0.
+mupdf = ["dep:backend-mupdf"]

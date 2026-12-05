@@ -520,3 +520,81 @@ Overall mean CER **1.1%**; rotation correct on **41/41** pages.
 - `verify_text_layer` pages and scans' hidden text are not compared with OCR.
 - Sequential: no page-level parallelism (several 1-thread workers would raise throughput).
 - Mobile models only (server variants are ~10x larger); accuracy on hard documents untested.
+
+## 19. GPU OCR: PaddleOCR-VL via vLLM (`crates/ocr-vl`)
+**Setup.** RTX 4090 server running vLLM (OpenAI API), model `PaddlePaddle/PaddleOCR-VL-1.6`, reached
+through a Cloudflare tunnel (~0.57 s round trip). Run:
+`pdfpipe run file.pdf --ocr-engine vl|fallback --vl-url URL` (or `PADDLE_VL_URL`; also
+`PADDLE_VL_API_KEY`, `PADDLE_VL_MODEL`, `--vl-concurrency 32`, `--vl-below 0.90`).
+
+**Flow.** vLLM returns text, not positions, so line boxes come from the CPU PP-OCRv5 detector; each
+line crop (white margin 0.25 x height) goes to the VL model with `OCR:`, 32 requests in flight per page.
+Confidence = `exp(mean token logprob)` (not comparable to PP-OCR scores). `vl`: GPU reads every line.
+`fallback`: CPU cascade first, lines below 0.90 re-read on the GPU. A line whose request fails twice
+keeps/gets the CPU reading (warning on stderr; `ocr.models` shows counts per model).
+
+**Rotation (measured, fixed).** PaddleOCR-VL reads upside-down and sideways lines *correctly* at ~0.99
+confidence, so the stage's confidence-based rotation search kept 180/270 deg pages: lines in reverse
+order, 46% CER, rotation right on 35/41. Fix: `OcrEngine::rotation_judge`. The VL engine offers a CPU
+probe (detect, then CPU-read the 4 widest lines cut to 12:1 aspect); the stage picks the rotation with
+the probe and reads the upright image on the GPU, reusing the probe's detection (pixel-hash cache).
+Pitfall found on the way: the probe must keep unreadable lines (confidence 0); upside-down wide lines
+often read as nothing, and an empty output is treated as a blank page (no retry) -> 37/41.
+
+**Evaluation** (41-page `ocr_eval.pdf`, `check_ocr.py`, 4 vCPU client, same day, same network):
+| Engine | Mean CER | en / fr / ar / dense | Rotation | Wall | CPU | Peak RSS |
+|---|---|---|---|---|---|---|
+| `cpu` (PP-OCRv5) | 1.1% | 0.2 / 1.1 / 2.4 / 0.0% | 41/41 | 63 s | 111 s | 363 MiB |
+| `vl` (PaddleOCR-VL-1.6) | **0.6%** | **0.0 / 0.0** / 1.9 / 0.0% | 41/41 | 65 s | **56 s** | **314 MiB** |
+| `fallback` (<0.90 to GPU) | 1.1% | 0.2 / 1.1 / 2.3 / 0.0% | 41/41 | 74 s | 116 s | 366 MiB |
+Heavy blur (sigma 2.4): cpu 6.3%, vl 3.3%. Remaining VL error is Arabic (worst page 9.3%, blur 2.4).
+
+**Findings**
+- `vl` removes all English/French errors (accents included, which PP-OCR misses at 0.97 confidence) and
+  halves CPU time; wall time is about even because pages run one at a time and each page pays the
+  tunnel round trip (~0.6 s) plus the CPU probe.
+- `fallback` gains nothing here: PP-OCR is confidently wrong (accents at 0.97), so its low-confidence
+  lines are not the wrong ones; only 16 of 358 lines went to the GPU. Use `vl` for quality.
+- Next: process pages concurrently (overlap network wait with CPU detection), a LAN route to the GPU
+  instead of the tunnel, and region-level requests (PaddleOCR-VL's tables/formulas/charts prompts).
+
+## 20. Layout-first VL parsing (`--ocr-engine vl-layout`), the PaddleX way
+**Flow.** Page image -> **PP-DocLayoutV3** (oar-ocr, ONNX, CPU; `models/pp-doclayoutv3.onnx`, 124 MiB,
+`WITH_LAYOUT=1 scripts/fetch_models.sh`) -> regions with class + box, already in reading order ->
+drop regions mostly inside a table/chart/image/seal (>= 80%) and inline formulas inside text (>= 50%:
+the VL model writes inline LaTeX itself) -> crop each region (+4 px) -> PaddleOCR-VL with the prompt
+for its class, all regions of a page in flight -> one block per region:
+| Class | Prompt | Block |
+|---|---|---|
+| `doc_title` / `paragraph_title` | `OCR:` | heading level 1 / 2 |
+| `table` | `Table Recognition:` | table: OTSL parsed into cells with row/col spans (`Block.table`), text = Markdown, `to_html()` |
+| `display_formula` (+ standalone `inline_formula`) | `Formula Recognition:` | formula (LaTeX, delimiters stripped) |
+| `chart` | `Chart Recognition:` | chart (Markdown table text) |
+| `seal` | `Seal Recognition:` | paragraph |
+| `image`, `header_image`, `footer_image` | none | figure |
+| all other classes (text, abstract, footnote, header, footer, number, references...) | `OCR:` | paragraph |
+Every block keeps the layout class in `Block.label`. Markdown omits `header`, `footer`, `number`
+(JSON keeps them). A text region the server fails on is read by the CPU recognizer instead.
+`--ocr-all` runs OCR on every non-blank page (also text-layer pages; OCR blocks replace extraction).
+Rotation: same CPU probe as section 19. Debug tool: `cargo run -p ocr-vl --example layout_probe`.
+
+**Server output formats (measured on PaddleOCR-VL-1.6).** Tables come back as OTSL (`<fcel>` text,
+`<ecel>` empty, `<lcel>`/`<ucel>`/`<xcel>` merged, `<nl>` row end), not HTML; formulas as `\[...\]`
+(with `\mathrm{A t t e n t i o n}` letter spacing, harmless in LaTeX); text regions as paragraphs
+with inline `\(...\)` math.
+
+**attention.pdf, 15 pages, `--ocr-all`** (real two-column paper): all 4 tables recovered with structure
+(5x4, 12x5, 21x13 with row-merged group labels, 13x3), 7 display formulas as LaTeX, title/abstract/
+section headings with levels, references, footnotes; 59 s wall (layout ~1.1 s/page CPU, VL 0.5-3.8 s/page,
+largest table 2 s), 44 s CPU, **1.33 GB peak** (the layout model; line mode peaks at ~0.3 GB).
+Weak spot: the attention-visualisation figures (pp. 13-15) are classed `chart`, and `Chart Recognition:`
+invents a table of 1s for them (page 13: 10 s).
+
+**41-page scan eval** (`check_ocr.py`): mean CER 1.3%, en/fr 0.0%, ar 3.4%, rotation 41/41; 128 s wall,
+151 s CPU, 1.29 GB. Line mode `vl` stays better on plain scans (0.6%, 65 s, 0.31 GB). The dense
+40-line page is classed as a one-column table: every word right, the 4% CER is Markdown pipes.
+
+**When to use which.** `vl`: plain text scans (fastest, most accurate, small memory). `vl-layout`:
+documents with tables, formulas, titles, multi-column layout: structure that line OCR cannot give.
+Next: parse tables only (text-layer pages keep exact text, table regions go to the GPU), skip
+`Chart Recognition:` for figures without axes, page-level concurrency.

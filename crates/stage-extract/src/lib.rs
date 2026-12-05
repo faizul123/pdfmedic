@@ -136,6 +136,8 @@ pub fn group_blocks_with(lines: &[TextLine], para_gap: f32, size_tol: f32) -> Ve
         confidence: None,
         font_size: Some(fs),
         image_path: None,
+        label: None,
+        table: None,
     };
     let mut cur: Option<(BlockKind, Vec<&TextLine>)> = None;
     let flush = |cur: &mut Option<(BlockKind, Vec<&TextLine>)>, out: &mut Vec<Block>| {
@@ -254,6 +256,8 @@ impl Stage for ExtractStage {
                 confidence: None,
                 font_size: None,
                 image_path: path,
+                label: None,
+                table: None,
             });
         }
         // Reading order across kinds (upright frame): top to bottom, then left to right.

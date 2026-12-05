@@ -111,7 +111,15 @@ pub fn to_markdown(doc: &Document, opts: &MarkdownOptions) -> String {
                     p.number, b.kind, b.bbox.x0, b.bbox.y0, b.bbox.x1, b.bbox.y1, b.source
                 ));
             }
+            // Running headers/footers and page numbers found by a layout model: JSON only.
+            if matches!(
+                b.label.as_deref(),
+                Some("header" | "footer" | "number" | "header_image" | "footer_image")
+            ) {
+                continue;
+            }
             match b.kind {
+                BlockKind::Formula => out.push_str(&format!("$$\n{}\n$$\n\n", b.text)),
                 BlockKind::Heading => {
                     let hashes = "#".repeat(2 + b.level.unwrap_or(1) as usize);
                     out.push_str(&format!("{hashes} {}\n\n", b.text));
