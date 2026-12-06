@@ -630,5 +630,9 @@ options from.
 **Not done.** No JSON Schema for the output document (`<out>/<name>.json`; its Rust types are in
 `pipeline-core/src/model.rs`), no stdin/stdout streaming of PDFs, no batch command (loop in the shell), no
 fish/elvish install step in `install.sh` (the `completions` command supports them). The GPU server check could
-not be repeated after this change: the Cloudflare quick tunnel used earlier was gone (hostname no longer resolves);
-the unreachable-server path was verified instead (exit 5).
+not be repeated right after this change (the earlier Cloudflare quick tunnel was gone), but it was re-verified on the
+next tunnel (2026-12-06, API key required as `Authorization: Bearer`, passed through `PADDLE_VL_API_KEY`; the tunnel
+itself answers 401 `www-authenticate: Basic` to unauthenticated requests, `--vl-basic-auth` exists for proxies that
+really want Basic): `doctor` 255 ms; `run --ocr-engine vl` on the 41-page scan set CER 0.8% (0.6% on 2026-12-05),
+rotation 41/41, 61 s wall, 314 MiB; `vl-layout --ocr-all` on attention.pdf: 4 tables (5x4, 12x5, 21x13, 13x3),
+7 formulas, 58 s, 1.33 GB. The unreachable-server path gives exit 5.
