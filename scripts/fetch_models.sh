@@ -17,8 +17,13 @@ OPTIONAL=(                            # not in the default cascade; see Plan.md 
   en_pp-ocrv5_mobile_rec.onnx ppocrv5_en_dict.txt
   pp-lcnet_x1_0_doc_ori.onnx          # page orientation classifier: unreliable on light-text pages
 )
+# Layout model for `--ocr-engine vl-layout` (124 MiB): WITH_LAYOUT=1 scripts/fetch_models.sh
+LAYOUT_URL="https://github.com/GreatV/oar-ocr/releases/download/v0.6.0/pp-doclayoutv3.onnx"
 for f in "${FILES[@]}"; do f="${f%% *}"; [ -s "$DIR/$f" ] || { echo "fetching $f"; curl -sSfL -o "$DIR/$f" "$BASE/$f"; }; done
 if [ "${WITH_OPTIONAL:-0}" = "1" ]; then
   for f in "${OPTIONAL[@]}"; do f="${f%% *}"; [ -s "$DIR/$f" ] || { echo "fetching $f"; curl -sSfL -o "$DIR/$f" "$BASE/$f"; }; done
+fi
+if [ "${WITH_LAYOUT:-0}" = "1" ] && [ ! -s "$DIR/pp-doclayoutv3.onnx" ]; then
+  echo "fetching pp-doclayoutv3.onnx"; curl -sSfL -o "$DIR/pp-doclayoutv3.onnx" "$LAYOUT_URL"
 fi
 echo "models in $DIR:"; ls -la "$DIR" | awk 'NR>1 {print "  " $5 "\t" $9}'

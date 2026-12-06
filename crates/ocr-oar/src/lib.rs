@@ -236,13 +236,48 @@ pub fn arabic_visual_to_logical(text: &str) -> String {
     tokens.concat()
 }
 
-impl OcrEngine for OarEngine {
-    fn name(&self) -> String {
-        format!("oar-ocr/pp-ocrv5[{}]", self.recognizer_names().join(">"))
-    }
+/// Detected text lines of one page image, in reading order.
+pub struct Detection {
+    /// Line boxes in image pixels.
+    pub boxes: Vec<BBox>,
+    /// Perspective-corrected crop per box (`None` when cropping failed).
+    pub crops: Vec<Option<RgbImage>>,
+}
 
-    fn recognize(&self, img: &RgbImage) -> Result<OcrOutput> {
-        let t = Instant::now();
+/// Recognition result of one line crop.
+#[derive(Debug, Clone)]
+pub struct LineRead {
+    pub text: String,
+    /// Below 0 = not read.
+    pub confidence: f32,
+    pub model: String,
+}
+
+impl LineRead {
+    pub fn none() -> Self {
+        Self { text: String::new(), confidence: -1.0, model: String::new() }
+    }
+}
+
+/// Build output lines from boxes and per-line reads, dropping unread/empty lines.
+/// Arabic-model text is converted from visual to logical order here.
+pub fn assemble_lines(boxes: &[BBox], reads: &[LineRead]) -> Vec<OcrLine> {
+    boxes
+        .iter()
+        .zip(reads)
+        .filter(|(_, r)| r.confidence >= 0.0 && !r.text.trim().is_empty())
+        .map(|(b, r)| OcrLine {
+            text: if r.model == "arabic" { arabic_visual_to_logical(&r.text) } else { r.text.clone() },
+            bbox: *b,
+            confidence: r.confidence,
+            model: r.model.clone(),
+        })
+        .collect()
+}
+
+impl OarEngine {
+    /// Text-line detection only (PP-OCRv5 det): boxes in reading order plus crops.
+    pub fn detect(&self, img: &RgbImage) -> Result<Detection> {
         let det = self.det.predict(vec![img.clone()]).map_err(oe)?;
         let mut dets: Vec<_> = det.detections.into_iter().next().unwrap_or_default();
         // Reading order: top to bottom, then left to right.
@@ -250,17 +285,20 @@ impl OcrEngine for OarEngine {
             let (ay, by) = (a.bbox.y_min() + a.bbox.y_max(), b.bbox.y_min() + b.bbox.y_max());
             ay.partial_cmp(&by).unwrap().then(a.bbox.x_min().partial_cmp(&b.bbox.x_min()).unwrap())
         });
-        let boxes: Vec<_> = dets.iter().map(|d| d.bbox.clone()).collect();
+        let polys: Vec<_> = dets.iter().map(|d| d.bbox.clone()).collect();
         let crops: Vec<Option<RgbImage>> =
-            BBoxCrop::batch_crop_rotated_bounding_boxes(img, &boxes).into_iter().map(|r| r.ok()).collect();
-        let detect_ms = t.elapsed().as_secs_f64() * 1000.0;
+            BBoxCrop::batch_crop_rotated_bounding_boxes(img, &polys).into_iter().map(|r| r.ok()).collect();
+        let boxes = polys.iter().map(|b| BBox { x0: b.x_min(), y0: b.y_min(), x1: b.x_max(), y1: b.y_max() }).collect();
+        Ok(Detection { boxes, crops })
+    }
 
-        let t = Instant::now();
-        // best[i] = (text, confidence, recognizer)
-        let mut best: Vec<(String, f32, &'static str)> = vec![(String::new(), -1.0, ""); boxes.len()];
+    /// Run the recognizer cascade on line crops: every crop goes to the first recognizer, and
+    /// only lines still below `accept_conf` are retried with the next one; best result kept.
+    pub fn recognize_crops(&self, crops: &[Option<RgbImage>]) -> Result<Vec<LineRead>> {
+        let mut best: Vec<LineRead> = vec![LineRead::none(); crops.len()];
         for rec in &self.recs {
             let mut todo: Vec<usize> =
-                (0..boxes.len()).filter(|&i| crops[i].is_some() && best[i].1 < self.accept_conf).collect();
+                (0..crops.len()).filter(|&i| crops[i].is_some() && best[i].confidence < self.accept_conf).collect();
             if todo.is_empty() {
                 break;
             }
@@ -273,30 +311,30 @@ impl OcrEngine for OarEngine {
                     .collect();
                 let out = rec.pred.predict(batch).map_err(oe)?;
                 for (k, &i) in chunk.iter().enumerate() {
-                    let (text, score) = (out.texts[k].clone(), out.scores[k]);
-                    if !text.trim().is_empty() && score > best[i].1 {
-                        best[i] = (text, score, rec.name);
+                    let (text, score) = (&out.texts[k], out.scores[k]);
+                    if !text.trim().is_empty() && score > best[i].confidence {
+                        best[i] = LineRead { text: text.clone(), confidence: score, model: rec.name.into() };
                     }
                 }
             }
         }
-        let recognize_ms = t.elapsed().as_secs_f64() * 1000.0;
+        Ok(best)
+    }
+}
 
-        let mut lines = Vec::new();
-        for (i, b) in boxes.iter().enumerate() {
-            let (text, conf, model) = &best[i];
-            if *conf < 0.0 || text.trim().is_empty() {
-                continue;
-            }
-            let text = if *model == "arabic" { arabic_visual_to_logical(text) } else { text.clone() };
-            lines.push(OcrLine {
-                text,
-                bbox: BBox { x0: b.x_min(), y0: b.y_min(), x1: b.x_max(), y1: b.y_max() },
-                confidence: *conf,
-                model: (*model).to_string(),
-            });
-        }
-        Ok(OcrOutput { lines, detect_ms, recognize_ms })
+impl OcrEngine for OarEngine {
+    fn name(&self) -> String {
+        format!("oar-ocr/pp-ocrv5[{}]", self.recognizer_names().join(">"))
+    }
+
+    fn recognize(&self, img: &RgbImage) -> Result<OcrOutput> {
+        let t = Instant::now();
+        let det = self.detect(img)?;
+        let detect_ms = t.elapsed().as_secs_f64() * 1000.0;
+        let t = Instant::now();
+        let best = self.recognize_crops(&det.crops)?;
+        let recognize_ms = t.elapsed().as_secs_f64() * 1000.0;
+        Ok(OcrOutput { lines: assemble_lines(&det.boxes, &best), detect_ms, recognize_ms, ..Default::default() })
     }
 
     fn page_orientation(&self, img: &RgbImage) -> Result<Option<OrientationGuess>> {

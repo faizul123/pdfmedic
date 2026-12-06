@@ -118,6 +118,8 @@ pub enum BlockKind {
     Table,
     Chart,
     List,
+    /// Display formula; `text` holds LaTeX without delimiters.
+    Formula,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -141,6 +143,83 @@ pub struct Block {
     pub font_size: Option<f32>,
     /// Saved image (figures), relative to the output directory.
     pub image_path: Option<String>,
+    /// Layout class from a layout model (`doc_title`, `table`, `header`, `footnote`, ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// Table structure, when `kind == Table` and it was recognized.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table: Option<TableData>,
+}
+
+/// One table cell. Merged cells appear once, at their top-left grid position.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct TableCell {
+    pub row: usize,
+    pub col: usize,
+    pub row_span: usize,
+    pub col_span: usize,
+    pub text: String,
+}
+
+/// Recognized table structure.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct TableData {
+    pub n_rows: usize,
+    pub n_cols: usize,
+    pub cells: Vec<TableCell>,
+}
+
+impl TableData {
+    /// Full grid; merged areas hold the text in their top-left cell and "" elsewhere.
+    pub fn grid(&self) -> Vec<Vec<String>> {
+        let mut g = vec![vec![String::new(); self.n_cols]; self.n_rows];
+        for c in &self.cells {
+            if c.row < self.n_rows && c.col < self.n_cols {
+                g[c.row][c.col] = c.text.clone();
+            }
+        }
+        g
+    }
+
+    /// GitHub Markdown table (first row as header; spans flattened).
+    pub fn to_markdown(&self) -> String {
+        let g = self.grid();
+        if g.is_empty() || self.n_cols == 0 {
+            return String::new();
+        }
+        let row = |r: &Vec<String>| {
+            let cells: Vec<String> =
+                r.iter().map(|t| t.replace('|', "\\|").replace('\n', " ")).collect();
+            format!("| {} |", cells.join(" | "))
+        };
+        let mut out = vec![row(&g[0]), format!("|{}", " --- |".repeat(self.n_cols))];
+        out.extend(g[1..].iter().map(row));
+        out.join("\n")
+    }
+
+    /// HTML table with `rowspan` / `colspan`.
+    pub fn to_html(&self) -> String {
+        let esc = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        let mut out = String::from("<table>");
+        for r in 0..self.n_rows {
+            out.push_str("<tr>");
+            for c in self.cells.iter().filter(|c| c.row == r) {
+                out.push_str("<td");
+                if c.row_span > 1 {
+                    out.push_str(&format!(" rowspan=\"{}\"", c.row_span));
+                }
+                if c.col_span > 1 {
+                    out.push_str(&format!(" colspan=\"{}\"", c.col_span));
+                }
+                out.push('>');
+                out.push_str(&esc(&c.text));
+                out.push_str("</td>");
+            }
+            out.push_str("</tr>");
+        }
+        out.push_str("</table>");
+        out
+    }
 }
 
 /// What the OCR stage did on a page (only present when OCR ran).

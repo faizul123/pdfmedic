@@ -24,11 +24,13 @@ pub struct OcrStage {
     pub good_conf: f32,
     /// Run on every page that has no text blocks, not only on `route_hint == Ocr`.
     pub force: bool,
+    /// Run on every non-blank page, text layer or not; OCR blocks then replace the extracted ones.
+    pub all_pages: bool,
 }
 
 impl OcrStage {
     pub fn new(engine: Box<dyn OcrEngine>) -> Self {
-        Self { engine, dpi: 150.0, max_dim: 3200, good_conf: 0.85, force: false }
+        Self { engine, dpi: 150.0, max_dim: 3200, good_conf: 0.85, force: false, all_pages: false }
     }
 }
 
@@ -116,7 +118,8 @@ impl Stage for OcrStage {
         let wanted = match &ctx.page.profile {
             Some(p) => p.route_hint == RouteHint::Ocr,
             None => false,
-        } || (self.force && ctx.page.blocks.iter().all(|b| b.kind == BlockKind::Figure));
+        } || (self.force && ctx.page.blocks.iter().all(|b| b.kind == BlockKind::Figure))
+            || (self.all_pages && !ctx.page.blank.as_ref().is_some_and(|b| b.is_blank));
         if !wanted {
             return Ok(());
         }
@@ -133,8 +136,46 @@ impl Stage for OcrStage {
             .as_ref()
             .map(|o| o.ambiguous || o.correction_cw % 180 == 90)
             .unwrap_or(false);
-        let (rot, out, rimg) = best_orientation(self.engine.as_ref(), &img, sideways, self.good_conf)?;
+        let (rot, out, rimg) = match self.engine.rotation_judge() {
+            None => best_orientation(self.engine.as_ref(), &img, sideways, self.good_conf)?,
+            Some(judge) => {
+                let (rot, _, rimg) = best_orientation(judge, &img, sideways, self.good_conf)?;
+                let out = self.engine.recognize(&rimg)?;
+                (rot, out, rimg)
+            }
+        };
         let (uw, uh) = (rimg.width() as f32 / k, rimg.height() as f32 / k); // upright frame, points
+
+        let to_pt = |b: &BBox| BBox { x0: b.x0 / k, y0: b.y0 / k, x1: b.x1 / k, y1: b.y1 / k };
+        // Layout engines: one block per region, in the engine's reading order.
+        let region_blocks: Vec<Block> = out
+            .regions
+            .iter()
+            .map(|r| {
+                let (kind, level) = match r.label.as_str() {
+                    "doc_title" => (BlockKind::Heading, Some(1)),
+                    "paragraph_title" => (BlockKind::Heading, Some(2)),
+                    "table" => (BlockKind::Table, None),
+                    "chart" => (BlockKind::Chart, None),
+                    "display_formula" | "inline_formula" | "formula" => (BlockKind::Formula, None),
+                    "image" | "header_image" | "footer_image" | "figure" => (BlockKind::Figure, None),
+                    _ => (BlockKind::Paragraph, None),
+                };
+                let up = to_pt(&r.bbox);
+                Block {
+                    kind,
+                    text: r.text.clone(),
+                    level,
+                    bbox: rotate_bbox_cw(&up, uw, uh, (360 - rot) % 360),
+                    source: BlockSource::Ocr,
+                    confidence: r.confidence,
+                    font_size: None,
+                    image_path: None,
+                    label: Some(r.label.clone()),
+                    table: r.table.clone(),
+                }
+            })
+            .collect();
 
         // Lines in the upright frame, in points.
         let lines: Vec<TextLine> = out
@@ -147,11 +188,15 @@ impl Stage for OcrStage {
                 font_size: (l.bbox.height() / k) * 0.75,
             })
             .collect();
-        let mut blocks = stage_extract::group_blocks_with(
+        let mut blocks = if !region_blocks.is_empty() {
+            Vec::new()
+        } else {
+            stage_extract::group_blocks_with(
             &lines,
             stage_extract::OCR_PARA_GAP,
             stage_extract::OCR_SIZE_TOL,
-        );
+        )
+        };
         for b in &mut blocks {
             b.source = BlockSource::Ocr;
             let inside: Vec<(f32, usize)> = out
@@ -169,6 +214,11 @@ impl Stage for OcrStage {
             b.bbox = rotate_bbox_cw(&b.bbox, uw, uh, (360 - rot) % 360);
         }
 
+        blocks.extend(region_blocks);
+        if self.all_pages {
+            // OCR read the whole page: it replaces what extraction found.
+            ctx.page.blocks.clear();
+        }
         // The scan itself came through extraction as a page-sized figure: drop it.
         let page_area = pw * ph;
         ctx.page.blocks.retain(|b| {
@@ -278,6 +328,38 @@ mod tests {
         let page = rotate_cw(&marked(20, 30), 90);
         let (rot, _, _) = best_orientation(&ConfidentButVertical, &page, true, 0.85).unwrap();
         assert_eq!(rot, 270);
+    }
+
+    /// Reads every orientation confidently (like PaddleOCR-VL); rotation must come from its judge.
+    struct RotationBlind;
+    impl OcrEngine for RotationBlind {
+        fn name(&self) -> String {
+            "blind".into()
+        }
+        fn recognize(&self, _img: &RgbImage) -> Result<OcrOutput> {
+            Ok(OcrOutput {
+                lines: vec![OcrLine {
+                    text: "this is some readable text here".into(),
+                    bbox: BBox { x0: 0.0, y0: 0.0, x1: 100.0, y1: 10.0 },
+                    confidence: 0.99,
+                    model: "blind".into(),
+                }],
+                ..Default::default()
+            })
+        }
+        fn rotation_judge(&self) -> Option<&dyn OcrEngine> {
+            Some(&Fake)
+        }
+    }
+
+    #[test]
+    fn rotation_comes_from_the_judge_when_the_engine_is_blind() {
+        let page = rotate_cw(&marked(20, 30), 180);
+        let blind = RotationBlind;
+        // On its own the blind engine accepts the upside-down page...
+        assert_eq!(best_orientation(&blind, &page, false, 0.85).unwrap().0, 0);
+        // ...its judge finds the rotation.
+        assert_eq!(best_orientation(blind.rotation_judge().unwrap(), &page, false, 0.85).unwrap().0, 180);
     }
 
     #[test]

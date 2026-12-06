@@ -1,6 +1,24 @@
 [workspace]
 resolver = "2"
-members = ["crates/pipeline-core", "crates/backend-pdfium", "crates/stage-metadata", "crates/stage-render", "crates/stage-blank", "crates/stage-quality", "crates/stage-orient", "crates/stage-extract", "crates/stage-profile", "crates/stage-pixels", "crates/ocr-oar", "crates/stage-ocr", "crates/export", "cli", "crates/backend-pdfium", "crates/stage-quality", "crates/stage-orient", "crates/stage-extract", "crates/stage-profile", "crates/stage-pixels", "crates/ocr-oar", "crates/stage-ocr"]
+members = [
+    "crates/pipeline-core",
+    "crates/backend-pdfium",
+    "crates/backend-lopdf",
+    "crates/backend-mupdf",
+    "crates/stage-metadata",
+    "crates/stage-render",
+    "crates/stage-blank",
+    "crates/stage-quality",
+    "crates/stage-orient",
+    "crates/stage-extract",
+    "crates/stage-profile",
+    "crates/stage-pixels",
+    "crates/ocr-oar",
+    "crates/ocr-vl",
+    "crates/stage-ocr",
+    "crates/export",
+    "cli",
+]
 
 [workspace.package]
 edition = "2021"

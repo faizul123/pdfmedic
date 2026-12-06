@@ -21,7 +21,7 @@ The CLI binary is `pdfpipe`.
 | Orientation | Exact from the text layer; scans resolved by OCR retry |
 | Blank page detection | Ink ratio plus text layer, annotation-aware |
 | Metadata | Title, author, dates, version, page count |
-| OCR fallback | PaddleOCR PP-OCRv5 (not the VL model) through ONNX Runtime, English / French / Arabic measured |
+| OCR fallback | PaddleOCR PP-OCRv5 through ONNX Runtime (CPU), or PaddleOCR-VL on a GPU server via vLLM (`--ocr-engine vl / fallback`) |
 | Export | JSON (full detail) and README-style Markdown |
 
 Pages are processed one at a time, so memory stays flat regardless of page count.
@@ -69,7 +69,27 @@ scripts/fetch_models.sh
 for f in invoices/*.pdf; do
   ./target/release/pdfpipe run "$f" --out out/invoices --format json,md --ocr --pixels
 done
+
+# GPU OCR: PaddleOCR-VL served by vLLM (OpenAI API) on a GPU server
+export PADDLE_VL_URL=http://gpu-host:8118          # optional: PADDLE_VL_API_KEY, PADDLE_VL_MODEL
+./target/release/pdfpipe run scan.pdf --out out --format json,md --ocr-engine vl        # GPU reads every line
+./target/release/pdfpipe run scan.pdf --out out --format json,md --ocr-engine fallback  # CPU first, weak lines to GPU
+
+# Layout-first, like PaddleX: PP-DocLayoutV3 finds regions, each goes to the GPU with its prompt
+WITH_LAYOUT=1 scripts/fetch_models.sh                                                  # + layout model, 124 MB
+./target/release/pdfpipe run paper.pdf --out out --format json,md --ocr-engine vl-layout --ocr-all
 ```
+
+`vl-layout` gives tables with structure (cells, row/column spans, Markdown and HTML), formulas as LaTeX,
+headings with levels and the layout class of every block (`label`); `--ocr-all` also runs it on pages
+with a text layer. Use `vl` for plain text scans (faster, ~0.3 GB vs ~1.3 GB). See Plan.md section 20.
+
+GPU OCR (`crates/ocr-vl`): line boxes still come from the CPU PP-OCRv5 detector (vLLM returns text,
+not positions); each line crop is sent to PaddleOCR-VL with the `OCR:` prompt, `--vl-concurrency`
+(default 32) requests in flight so vLLM batches them. Confidence = `exp(mean token logprob)`.
+`fallback` re-reads only lines the CPU read below `--vl-below` (default 0.90). If the server fails
+on a line after a retry, that line keeps the CPU reading and a warning is printed; per-page
+`ocr.models` in the JSON shows how many lines each model read.
 
 Useful options: `--dpi`, `--max-dim` (render size cap), `--pdfium-dir` (or `PDFIUM_LIB_DIR`),
 `--models-dir` (or `OCR_MODELS_DIR`), `--ocr-dpi`, `--px-dpi`.
@@ -86,6 +106,8 @@ Useful options: `--dpi`, `--max-dim` (render size cap), `--pdfium-dir` (or `PDFI
 | Pixel pass | ~20 ms per flagged page |
 | OCR, English / French page | ~0.5 s; Arabic ~1.2 s; 40-line page ~2.2 s |
 | OCR evaluation set (41 scan pages) | mean character error rate 1.1%, rotation recovered on 41/41, 358 MiB peak |
+| Real paper (attention.pdf, 15 pp), `vl-layout --ocr-all` | all 4 tables with structure, 7 formulas as LaTeX, 59 s, 1.3 GB peak |
+| Same 41-page set, `--ocr-engine vl` (PaddleOCR-VL-1.6 on an RTX 4090) | mean CER **0.6%** (English/French 0.0%), rotation 41/41, 56 s CPU vs 111 s, 314 MiB ([Plan.md §19](Plan.md)) |
 
 ## Repository layout
 
@@ -98,6 +120,7 @@ crates/
   stage-profile/      fast triage
   stage-pixels/       pixel pass
   ocr-oar/            OCR engine (PP-OCRv5 via oar-ocr + ONNX Runtime)
+  ocr-vl/             GPU OCR engine (PaddleOCR-VL over the vLLM OpenAI API)
   stage-ocr/          OCR stage
   export/             JSON and Markdown exporters
 scripts/              model download
@@ -124,7 +147,7 @@ python3 testdata/check_ocr.py out/ocr_eval/ocr_eval.json testdata/ocr_expected.j
 Done: triage, pixel pass, extraction, quality, orientation, blank detection, metadata, OCR, JSON/Markdown export.
 
 Not done:
-- Table structure (rows and columns), multi-page table merging, chart extraction (tables are located, not parsed)
+- Table structure from the text layer alone (tables are parsed only through `--ocr-engine vl-layout`), multi-page table merging
 - Other PDF backends (MuPDF, lopdf, a pure-Rust one) and the benchmark scorecard
 - A route-logging stage, a VL-model fallback, and an offset index for LLM field extraction
 - Parallel page processing
