@@ -4,7 +4,7 @@
 .SH NAME
 pdfmedic\-run \- Run the pipeline on a PDF and write JSON and/or Markdown
 .SH SYNOPSIS
-\fBpdfmedic run\fR [\fB\-\-format\fR] [\fB\-\-message\-format\fR] [\fB\-\-out\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-save\-images\fR] [\fB\-\-with\-provenance\fR] [\fB\-\-backend\fR] [\fB\-\-pdfium\-dir\fR] [\fB\-\-dpi\fR] [\fB\-\-max\-dim\fR] [\fB\-\-pixels\fR] [\fB\-\-ocr\fR] [\fB\-\-ocr\-engine\fR] [\fB\-\-ocr\-all\fR] [\fB\-\-ocr\-dpi\fR] [\fB\-\-models\-dir\fR] [\fB\-\-layout\-model\fR] [\fB\-\-vl\-url\fR] [\fB\-\-vl\-api\-key\fR] [\fB\-\-vl\-model\fR] [\fB\-\-vl\-concurrency\fR] [\fB\-\-vl\-below\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIPDF\fR> 
+\fBpdfmedic run\fR [\fB\-\-format\fR] [\fB\-\-message\-format\fR] [\fB\-\-out\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-save\-images\fR] [\fB\-\-with\-provenance\fR] [\fB\-\-backend\fR] [\fB\-\-pdfium\-dir\fR] [\fB\-\-dpi\fR] [\fB\-\-max\-dim\fR] [\fB\-\-pixels\fR] [\fB\-\-ocr\fR] [\fB\-\-ocr\-engine\fR] [\fB\-\-ocr\-all\fR] [\fB\-\-ocr\-dpi\fR] [\fB\-\-models\-dir\fR] [\fB\-\-layout\-model\fR] [\fB\-\-vl\-url\fR] [\fB\-\-vl\-api\-key\fR] [\fB\-\-vl\-basic\-auth\fR] [\fB\-\-vl\-model\fR] [\fB\-\-vl\-concurrency\fR] [\fB\-\-vl\-below\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIPDF\fR> 
 .SH DESCRIPTION
 Run the pipeline on a PDF and write JSON and/or Markdown
 .SH OPTIONS
@@ -125,6 +125,9 @@ PaddleOCR\-VL server root (vLLM OpenAI API), e.g. http://gpu\-host:8118
 .TP
 \fB\-\-vl\-api\-key\fR \fI<VL_API_KEY>\fR
 API key, if the server requires one
+.TP
+\fB\-\-vl\-basic\-auth\fR \fI<USER:PASSWORD>\fR
+`user:password` when a reverse proxy / tunnel in front of the server asks for HTTP Basic authentication (the server answers 401 with `www\-authenticate: Basic`). Wins over \-\-vl\-api\-key
 .TP
 \fB\-\-vl\-model\fR \fI<VL_MODEL>\fR
 Served model name. Default: the first model the server lists

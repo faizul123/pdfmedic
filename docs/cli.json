@@ -328,6 +328,23 @@
         {
           "default": null,
           "delimiter": null,
+          "env": "PADDLE_VL_BASIC_AUTH",
+          "group": "GPU server (PaddleOCR-VL)",
+          "help": "`user:password` when a reverse proxy / tunnel in front of the server asks for HTTP Basic authentication (the server answers 401 with `www-authenticate: Basic`). Wins over --vl-api-key",
+          "id": "vl_basic_auth",
+          "kind": "option",
+          "long": "vl-basic-auth",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "short": null,
+          "type": "string",
+          "value_name": "USER:PASSWORD",
+          "values": null
+        },
+        {
+          "default": null,
+          "delimiter": null,
           "env": "PADDLE_VL_MODEL",
           "group": "GPU server (PaddleOCR-VL)",
           "help": "Served model name. Default: the first model the server lists",
@@ -596,6 +613,23 @@
           "short": null,
           "type": "string",
           "value_name": "VL_API_KEY",
+          "values": null
+        },
+        {
+          "default": null,
+          "delimiter": null,
+          "env": "PADDLE_VL_BASIC_AUTH",
+          "group": null,
+          "help": "`user:password` for HTTP Basic authentication in front of the server, if any",
+          "id": "vl_basic_auth",
+          "kind": "option",
+          "long": "vl-basic-auth",
+          "repeatable": false,
+          "required": false,
+          "secret": true,
+          "short": null,
+          "type": "string",
+          "value_name": "USER:PASSWORD",
           "values": null
         }
       ],

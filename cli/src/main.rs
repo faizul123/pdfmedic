@@ -145,8 +145,14 @@ fn execute(cli: Cli, out: &Out) -> CliResult<Option<Value>> {
             std::io::stdout().write_all(&bytes).map_err(anyhow::Error::from)?;
             Ok(None)
         }
-        Cmd::Doctor { pdfium_dir, models_dir, vl_url, vl_api_key } => {
-            let r = doctor::run(pdfium_dir.as_deref(), models_dir.as_deref(), vl_url.as_deref(), vl_api_key, VERSION);
+        Cmd::Doctor { pdfium_dir, models_dir, vl_url, vl_api_key, vl_basic_auth } => {
+            let r = doctor::run(
+                pdfium_dir.as_deref(),
+                models_dir.as_deref(),
+                vl_url.as_deref(),
+                (vl_api_key, vl_basic_auth),
+                VERSION,
+            );
             if !out.json {
                 for l in &r.lines {
                     println!("{l}");
@@ -284,6 +290,7 @@ fn execute(cli: Cli, out: &Out) -> CliResult<Option<Value>> {
             layout_model,
             vl_url,
             vl_api_key,
+            vl_basic_auth,
             vl_model,
             vl_concurrency,
             vl_below,
@@ -321,6 +328,7 @@ fn execute(cli: Cli, out: &Out) -> CliResult<Option<Value>> {
                     let url = vl_url.expect("checked above");
                     let mut cfg = ocr_vl::VlConfig::new(&url);
                     cfg.api_key = vl_api_key;
+                    cfg.basic_auth = vl_basic_auth;
                     cfg.model = vl_model;
                     cfg.concurrency = vl_concurrency;
                     let client = ocr_vl::VlClient::new(cfg)

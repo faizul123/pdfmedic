@@ -24,7 +24,7 @@ pub fn run(
     pdfium: Option<&Path>,
     models: Option<&Path>,
     vl_url: Option<&str>,
-    vl_key: Option<String>,
+    (vl_key, vl_basic): (Option<String>, Option<String>),
     version: &str,
 ) -> Report {
     let mut lines = vec![format!("pdfmedic {version}")];
@@ -85,6 +85,7 @@ pub fn run(
         Some(url) => {
             let mut cfg = ocr_vl::VlConfig::new(url);
             cfg.api_key = vl_key;
+            cfg.basic_auth = vl_basic;
             cfg.timeout = std::time::Duration::from_secs(15);
             let t = Instant::now();
             match ocr_vl::VlClient::new(cfg) {

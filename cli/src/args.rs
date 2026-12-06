@@ -34,7 +34,7 @@ EXIT CODES:
   0 ok   1 failure   2 usage   3 bad input   4 missing component (see `doctor`)   5 GPU server
 
 ENVIRONMENT:
-  PDFIUM_LIB_DIR  OCR_MODELS_DIR  LAYOUT_MODEL  PADDLE_VL_URL  PADDLE_VL_API_KEY  PADDLE_VL_MODEL
+  PDFIUM_LIB_DIR  OCR_MODELS_DIR  LAYOUT_MODEL  PADDLE_VL_URL  PADDLE_VL_API_KEY  PADDLE_VL_BASIC_AUTH  PADDLE_VL_MODEL
   PDFMEDIC_HOME (data dir)  PDFMEDIC_MESSAGE_FORMAT (human|json)";
 
 #[derive(Parser)]
@@ -130,6 +130,10 @@ pub enum Cmd {
         /// API key, if the server requires one.
         #[arg(long, env = "PADDLE_VL_API_KEY", hide_env_values = true, help_heading = "GPU server (PaddleOCR-VL)")]
         vl_api_key: Option<String>,
+        /// `user:password` when a reverse proxy / tunnel in front of the server asks for HTTP Basic
+        /// authentication (the server answers 401 with `www-authenticate: Basic`). Wins over --vl-api-key.
+        #[arg(long, env = "PADDLE_VL_BASIC_AUTH", hide_env_values = true, value_name = "USER:PASSWORD", help_heading = "GPU server (PaddleOCR-VL)")]
+        vl_basic_auth: Option<String>,
         /// Served model name. Default: the first model the server lists.
         #[arg(long, env = "PADDLE_VL_MODEL", help_heading = "GPU server (PaddleOCR-VL)")]
         vl_model: Option<String>,
@@ -183,6 +187,9 @@ pub enum Cmd {
         /// API key for the server, if any.
         #[arg(long, env = "PADDLE_VL_API_KEY", hide_env_values = true)]
         vl_api_key: Option<String>,
+        /// `user:password` for HTTP Basic authentication in front of the server, if any.
+        #[arg(long, env = "PADDLE_VL_BASIC_AUTH", hide_env_values = true, value_name = "USER:PASSWORD")]
+        vl_basic_auth: Option<String>,
     },
     /// Print every command and option as JSON, for other programs and agents.
     #[command(after_help = "Always JSON. Fields per option: id, kind (positional|option|flag), long, short, type, \

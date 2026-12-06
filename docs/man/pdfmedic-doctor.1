@@ -4,7 +4,7 @@
 .SH NAME
 pdfmedic\-doctor \- Check that PDFium, OCR models and the GPU server are available
 .SH SYNOPSIS
-\fBpdfmedic doctor\fR [\fB\-\-message\-format\fR] [\fB\-\-pdfium\-dir\fR] [\fB\-\-models\-dir\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-vl\-url\fR] [\fB\-\-vl\-api\-key\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] 
+\fBpdfmedic doctor\fR [\fB\-\-message\-format\fR] [\fB\-\-pdfium\-dir\fR] [\fB\-\-models\-dir\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-vl\-url\fR] [\fB\-\-vl\-api\-key\fR] [\fB\-\-vl\-basic\-auth\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] 
 .SH DESCRIPTION
 Check that PDFium, OCR models and the GPU server are available
 .SH OPTIONS
@@ -36,6 +36,9 @@ GPU server to test (default: $PADDLE_VL_URL; skipped when unset)
 .TP
 \fB\-\-vl\-api\-key\fR \fI<VL_API_KEY>\fR
 API key for the server, if any
+.TP
+\fB\-\-vl\-basic\-auth\fR \fI<USER:PASSWORD>\fR
+`user:password` for HTTP Basic authentication in front of the server, if any
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help

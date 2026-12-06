@@ -117,7 +117,7 @@ Every command has `--help` with grouped options, examples, exit codes and enviro
 | Exit codes | `0` ok, `1` failure, `2` usage, `3` bad input (missing / not a PDF / damaged), `4` missing component (PDFium, models, backend), `5` GPU server |
 | Health check | `pdfmedic doctor [--message-format json]` reports PDFium, models, layout model, GPU server (exit 4 if PDFium is missing) |
 | Shell and docs | `pdfmedic completions bash\|zsh\|fish`, `pdfmedic man [command]`, [`docs/man/`](docs/man) |
-| Configuration | every option has a flag; secrets and endpoints also come from env vars (`PADDLE_VL_URL`, `PADDLE_VL_API_KEY`, `PDFIUM_LIB_DIR`, `OCR_MODELS_DIR`, `LAYOUT_MODEL`) |
+| Configuration | every option has a flag; secrets and endpoints also come from env vars (`PADDLE_VL_URL`, `PADDLE_VL_API_KEY`, `PADDLE_VL_BASIC_AUTH`, `PDFIUM_LIB_DIR`, `OCR_MODELS_DIR`, `LAYOUT_MODEL`) |
 
 ```bash
 pdfmedic run scan.pdf --ocr-engine vl --message-format json -q

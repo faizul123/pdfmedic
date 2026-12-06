@@ -54,6 +54,9 @@ pub struct VlConfig {
     /// Server root, e.g. `http://10.0.0.5:8118` (a trailing `/v1` is accepted too).
     pub base_url: String,
     pub api_key: Option<String>,
+    /// `user:password` for a reverse proxy that asks for HTTP Basic authentication in front of the
+    /// server (`www-authenticate: Basic`). Takes the `Authorization` header over `api_key`.
+    pub basic_auth: Option<String>,
     /// Served model name; `None` = first model listed by `GET /v1/models`.
     pub model: Option<String>,
     /// Task prompt. PaddleOCR-VL tasks: `OCR:`, `Table Recognition:`, `Formula Recognition:`,
@@ -74,6 +77,7 @@ impl VlConfig {
         Self {
             base_url: base_url.into(),
             api_key: None,
+            basic_auth: None,
             model: None,
             prompt: "OCR:".into(),
             concurrency: 32,
@@ -92,7 +96,8 @@ pub type ReadResult = Option<Result<(String, f32)>>;
 pub struct VlClient {
     agent: ureq::Agent,
     api: String,
-    api_key: Option<String>,
+    /// Full `Authorization` header value, when the server or its proxy needs one.
+    auth: Option<String>,
     model: String,
     cfg: VlConfig,
 }
@@ -107,7 +112,12 @@ impl VlClient {
             .into();
         let root = cfg.base_url.trim_end_matches('/');
         let api = if root.ends_with("/v1") { root.to_string() } else { format!("{root}/v1") };
-        let mut c = Self { agent, api, api_key: cfg.api_key.clone(), model: String::new(), cfg };
+        let auth = match (&cfg.basic_auth, &cfg.api_key) {
+            (Some(b), _) => Some(format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(b))),
+            (None, Some(k)) => Some(format!("Bearer {k}")),
+            _ => None,
+        };
+        let mut c = Self { agent, api, auth, model: String::new(), cfg };
         let models: Value = c.get("/models")?;
         let served: Vec<String> = models["data"]
             .as_array()
@@ -127,10 +137,22 @@ impl VlClient {
 
     fn get(&self, path: &str) -> Result<Value> {
         let mut req = self.agent.get(format!("{}{path}", self.api));
-        if let Some(k) = &self.api_key {
-            req = req.header("Authorization", format!("Bearer {k}"));
+        if let Some(a) = &self.auth {
+            req = req.header("Authorization", a);
         }
-        req.call().map_err(|e| ve(format!("GET {}{path}: {e}", self.api)))?.body_mut().read_json().map_err(ve)
+        let hint = |e: &ureq::Error| {
+            let m = e.to_string();
+            if m.contains("401") || m.contains("403") {
+                " (the server wants credentials: --vl-api-key for a Bearer token, or --vl-basic-auth user:password for HTTP Basic)"
+            } else {
+                ""
+            }
+        };
+        req.call()
+            .map_err(|e| ve(format!("GET {}{path}: {e}{}", self.api, hint(&e))))?
+            .body_mut()
+            .read_json()
+            .map_err(ve)
     }
 
     /// Read one line crop with the configured prompt. Returns (text with whitespace collapsed,
@@ -164,8 +186,8 @@ impl VlClient {
         let mut last = None;
         for _ in 0..self.cfg.attempts.max(1) {
             let mut req = self.agent.post(format!("{}/chat/completions", self.api));
-            if let Some(k) = &self.api_key {
-                req = req.header("Authorization", format!("Bearer {k}"));
+            if let Some(a) = &self.auth {
+                req = req.header("Authorization", a);
             }
             match req.send_json(&body).and_then(|mut r| r.body_mut().read_json::<Value>()) {
                 Ok(v) => return parse_completion(&v),

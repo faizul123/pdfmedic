@@ -53,7 +53,7 @@ pdfmedic describe                       # all options as JSON (docs/cli.json)
 - `vl-layout`: PP-DocLayoutV3 regions -> prompt per class (`OCR:`, `Table Recognition:`, `Formula Recognition:`,
   `Chart Recognition:`, `Seal Recognition:`) -> blocks with `label`, tables with cell spans (OTSL parsed in
   `ocr-vl/src/otsl.rs`). ~1.3 GB RAM. Use for tables/formulas/headings; `--ocr-all` to include text-layer pages.
-- GPU server: set `PADDLE_VL_URL` (optional `PADDLE_VL_API_KEY`, `PADDLE_VL_MODEL`). vLLM serves
+- GPU server: set `PADDLE_VL_URL` (optional `PADDLE_VL_API_KEY` Bearer, `PADDLE_VL_BASIC_AUTH` user:password for a proxy/tunnel answering 401 `www-authenticate: Basic`, `PADDLE_VL_MODEL`). vLLM serves
   `PaddlePaddle/PaddleOCR-VL-1.6`. Do not hardcode or commit the URL.
 
 ## Gotchas learned the hard way
