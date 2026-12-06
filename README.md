@@ -6,9 +6,9 @@ that exports to JSON or Markdown, with page numbers, bounding boxes and confiden
 
 The CLI binary is `pdfpipe`.
 
-> Status: working prototype. Triage, extraction, quality checks, orientation, the pixel pass and OCR are
-> built and measured. Table structure, multi-page tables, other PDF backends and the benchmark scorecard
-> are not done yet (see [Status](#status)). Details and every measurement live in [`Plan.md`](Plan.md).
+> Status: working prototype. Triage, extraction, quality checks, orientation, the pixel pass, CPU and GPU
+> OCR (PaddleOCR-VL), layout-first table/formula parsing, three PDF backends and the benchmark are built and
+> measured. Multi-page tables and text-layer table structure are not done yet (see [Status](#status)). Details and every measurement live in [`Plan.md`](Plan.md).
 
 ## What it does
 
@@ -47,7 +47,7 @@ mkdir -p libs/pdfium && tar -xzf pdfium-linux-x64.tgz -C libs/pdfium
 # 2. Build
 cargo build --release
 
-# 3. OCR models (only needed for --ocr), ~38 MB
+# 3. OCR models (only needed for --ocr), ~38 MB; WITH_LAYOUT=1 adds the 124 MB layout model
 scripts/fetch_models.sh
 ```
 
@@ -115,7 +115,9 @@ Useful options: `--dpi`, `--max-dim` (render size cap), `--pdfium-dir` (or `PDFI
 cli/                  pdfpipe binary
 crates/
   pipeline-core/      traits, document model, geometry, metrics
-  backend-pdfium/     PDF backend on pdfium-render
+  backend-pdfium/     PDF backend on pdfium-render (default)
+  backend-lopdf/      pure-Rust backend (lopdf + hayro)
+  backend-mupdf/      MuPDF backend (cargo feature `mupdf`, AGPL-3.0)
   stage-metadata/ stage-render/ stage-blank/ stage-quality/ stage-orient/ stage-extract/
   stage-profile/      fast triage
   stage-pixels/       pixel pass
@@ -144,13 +146,15 @@ python3 testdata/check_ocr.py out/ocr_eval/ocr_eval.json testdata/ocr_expected.j
 
 ## Status
 
-Done: triage, pixel pass, extraction, quality, orientation, blank detection, metadata, OCR, JSON/Markdown export.
+Done: triage, pixel pass, extraction, quality, orientation, blank detection, metadata, CPU OCR, GPU OCR
+(PaddleOCR-VL via vLLM: `vl`, `fallback`, `vl-layout`), table structure and formulas through `vl-layout`,
+lopdf and MuPDF backends, `pdfpipe bench` + `Scorecard.md`, JSON/Markdown export.
 
 Not done:
 - Table structure from the text layer alone (tables are parsed only through `--ocr-engine vl-layout`), multi-page table merging
-- Other PDF backends (MuPDF, lopdf, a pure-Rust one) and the benchmark scorecard
-- A route-logging stage, a VL-model fallback, and an offset index for LLM field extraction
-- Parallel page processing
+- Hybrid mode: text-layer pages keep exact text, only their table regions go to the GPU
+- A route-logging stage and an offset index for LLM field extraction
+- Parallel page processing (pages run one at a time; network wait to the GPU is not overlapped)
 
 ## Limitations
 
@@ -159,6 +163,8 @@ Not done:
 - Language detection is unreliable on short or number-heavy pages; trust it only when `reliable` is true.
 - Reading order is single-column; multi-column pages interleave.
 - OCR is measured for English, French and Arabic only.
+- `vl-layout` peaks at ~1.3 GB (layout model) and labels figures without axes as charts, so
+  `Chart Recognition:` can invent data for them (Plan.md section 20).
 
 ## Notes
 
