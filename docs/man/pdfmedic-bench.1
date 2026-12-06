@@ -1,0 +1,61 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH pdfmedic-bench 1  "pdfmedic-bench 0.1.0 (f2a9761f4)" 
+.SH NAME
+pdfmedic\-bench \- Benchmark PDF backends x capabilities x files and write a scorecard
+.SH SYNOPSIS
+\fBpdfmedic bench\fR [\fB\-\-backends\fR] [\fB\-\-message\-format\fR] [\fB\-\-caps\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-threads\fR] [\fB\-\-pdfium\-dir\fR] [\fB\-\-out\fR] [\fB\-\-json\fR] [\fB\-\-timeout\fR] [\fB\-\-accuracy\-pages\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIPDF\fR> 
+.SH DESCRIPTION
+Benchmark PDF backends x capabilities x files and write a scorecard
+.SH OPTIONS
+.TP
+\fB\-\-backends\fR \fI<BACKENDS>\fR [default: pdfium,lopdf,mupdf]
+Backends to compare
+.TP
+\fB\-\-message\-format\fR \fI<MESSAGE_FORMAT>\fR [default: human]
+`human` prints readable text on stdout. `json` prints exactly one JSON object on stdout (the result, or `{"ok":false,"error":...}`) and sends progress and warnings to stderr
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+human
+.IP \(bu 2
+json
+.RE
+.TP
+\fB\-\-caps\fR \fI<CAPS>\fR [default: open,render,text,images,profile,orient,pipeline]
+Capabilities to measure: open, render, text, images, profile, orient, pipeline
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Suppress progress and informational messages on stderr (errors still print)
+.TP
+\fB\-\-threads\fR \fI<THREADS>\fR [default: 1,2,4]
+Worker counts for the scaling test
+.TP
+\fB\-\-pdfium\-dir\fR \fI<PDFIUM_DIR>\fR
+Directory with libpdfium.so (default: searched)
+.TP
+\fB\-\-out\fR \fI<OUT>\fR [default: Scorecard.md]
+Scorecard (Markdown) output file
+.TP
+\fB\-\-json\fR \fI<FILE>\fR [default: out/bench.json]
+Raw results (JSON) output file
+.TP
+\fB\-\-timeout\fR \fI<TIMEOUT>\fR [default: 300]
+Per\-run timeout in seconds
+.TP
+\fB\-\-accuracy\-pages\fR \fI<ACCURACY_PAGES>\fR [default: 30]
+Pages per file used for the agreement metrics
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+<\fIPDF\fR>
+PDFs to benchmark
+.SH VERSION
+v0.1.0 (f2a9761f4)

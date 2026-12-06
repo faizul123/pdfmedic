@@ -598,3 +598,37 @@ invents a table of 1s for them (page 13: 10 s).
 documents with tables, formulas, titles, multi-column layout: structure that line OCR cannot give.
 Next: parse tables only (text-layer pages keep exact text, table regions go to the GPU), skip
 `Chart Recognition:` for figures without axes, page-level concurrency.
+
+## 21. `pdfmedic` as a proper command (CLI contract)
+(Sections 1-20 call the binary `pdfpipe`; it is now `pdfmedic`, `pdfpipe` is an installer symlink.)
+**Why.** The prototype only worked from the repo root (defaults like `libs/pdfium/lib` and `models` were
+relative to the working directory), printed human text only, and gave other programs nothing to learn the
+options from.
+
+**Contract (guarded by `cli/tests/cli.rs`, 9 tests, lopdf backend so no PDFium is needed):**
+- *Exit codes* `0 ok, 1 failure, 2 usage, 3 bad input, 4 missing component, 5 GPU server` (`cli/src/exit.rs`).
+  Measured: missing file / non-PDF -> 3; unknown flag or value -> 2; `--ocr-engine vl` without URL -> 2 (checked
+  before any environment lookup); PDFium missing -> 4; connection refused to the server -> 5.
+- *`--message-format json`* (global, env `PDFMEDIC_MESSAGE_FORMAT`): one JSON object on stdout for success and
+  failure (also for argument-parser errors), human text on stderr, `-q` silences stderr.
+- *`pdfmedic describe`*: JSON of every command/option built from the live clap definition: kind, long/short,
+  `type` (path, number, integer, enum, bool, string; detected from the value parser), default (delimited
+  defaults split), env var, allowed values, repeatable, secret, group, help; plus exit codes and outputs.
+  Committed as `docs/cli.json`; a test fails when stale (`scripts/gen_docs.sh`).
+- *`pdfmedic doctor`*: PDFium (loads it), OCR models (per file), layout model, GPU server (connect + model +
+  latency); human or JSON; exit 4 when PDFium is missing.
+- *Help*: grouped options (Input, Output, PDF engine, OCR, GPU server), examples, exit codes, environment
+  variables; `man pdfmedic`, `man pdfmedic-run` (generated, `docs/man/`); `completions bash|zsh|fish|...`.
+- *Location independence* (`cli/src/paths.rs`): flag/env, `./libs` + `./models`, `$PDFMEDIC_HOME`,
+  `~/.local/share/pdfmedic`, `<bin>/../share/pdfmedic`, `/usr/local/share`, `/usr/share`.
+  Verified: the installed binary run from an unrelated directory with `env -i` (no HOME, minimal PATH) finds
+  PDFium and models and processes a PDF, also through the `pdfpipe` symlink.
+- *`scripts/install.sh [--prefix DIR] [--with-layout] [--mupdf] [--uninstall]`*: `cargo install --locked`, symlink,
+  PDFium + models into `share/pdfmedic`, man pages, bash/zsh completions, then `doctor`.
+- `--version` embeds the git revision (`build.rs`).
+
+**Not done.** No JSON Schema for the output document (`<out>/<name>.json`; its Rust types are in
+`pipeline-core/src/model.rs`), no stdin/stdout streaming of PDFs, no batch command (loop in the shell), no
+fish/elvish install step in `install.sh` (the `completions` command supports them). The GPU server check could
+not be repeated after this change: the Cloudflare quick tunnel used earlier was gone (hostname no longer resolves);
+the unreachable-server path was verified instead (exit 5).

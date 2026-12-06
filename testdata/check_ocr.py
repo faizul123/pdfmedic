@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Score OCR output (`pdfpipe run --ocr --format json`) against ocr_expected.json by CER.
+"""Score OCR output (`pdfmedic run --ocr --format json`) against ocr_expected.json by CER.
 
 CER = Levenshtein(pred, truth) / len(truth), on NFKC-normalised text with all whitespace removed
 (spacing and line-wrap differences are not recognition errors). Prints per-page rows and

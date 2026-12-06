@@ -1,0 +1,140 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH pdfmedic-run 1  "pdfmedic-run 0.1.0 (f2a9761f4)" 
+.SH NAME
+pdfmedic\-run \- Run the pipeline on a PDF and write JSON and/or Markdown
+.SH SYNOPSIS
+\fBpdfmedic run\fR [\fB\-\-format\fR] [\fB\-\-message\-format\fR] [\fB\-\-out\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-save\-images\fR] [\fB\-\-with\-provenance\fR] [\fB\-\-backend\fR] [\fB\-\-pdfium\-dir\fR] [\fB\-\-dpi\fR] [\fB\-\-max\-dim\fR] [\fB\-\-pixels\fR] [\fB\-\-ocr\fR] [\fB\-\-ocr\-engine\fR] [\fB\-\-ocr\-all\fR] [\fB\-\-ocr\-dpi\fR] [\fB\-\-models\-dir\fR] [\fB\-\-layout\-model\fR] [\fB\-\-vl\-url\fR] [\fB\-\-vl\-api\-key\fR] [\fB\-\-vl\-model\fR] [\fB\-\-vl\-concurrency\fR] [\fB\-\-vl\-below\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIPDF\fR> 
+.SH DESCRIPTION
+Run the pipeline on a PDF and write JSON and/or Markdown
+.SH OPTIONS
+.TP
+\fB\-\-message\-format\fR \fI<MESSAGE_FORMAT>\fR [default: human]
+`human` prints readable text on stdout. `json` prints exactly one JSON object on stdout (the result, or `{"ok":false,"error":...}`) and sends progress and warnings to stderr
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+human
+.IP \(bu 2
+json
+.RE
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Suppress progress and informational messages on stderr (errors still print)
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.SH INPUT
+.TP
+<\fIPDF\fR>
+PDF file to process
+.SH OUTPUT
+.TP
+\fB\-\-format\fR \fI<FORMAT>\fR [default: json,md]
+Output formats, comma separated
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+json
+.IP \(bu 2
+md
+.RE
+.TP
+\fB\-\-out\fR \fI<OUT>\fR [default: out]
+Output directory (created if missing)
+.TP
+\fB\-\-save\-images\fR
+Save page images and extracted figures under <out>/assets
+.TP
+\fB\-\-with\-provenance\fR
+Add bbox / geometry HTML comments to the Markdown
+.SH "PDF ENGINE"
+.TP
+\fB\-\-backend\fR \fI<BACKEND>\fR [default: pdfium]
+PDF library to use. `lopdf` is pure Rust; `mupdf` needs a build with `\-\-features mupdf`
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+pdfium
+.IP \(bu 2
+lopdf
+.IP \(bu 2
+mupdf
+.RE
+.TP
+\fB\-\-pdfium\-dir\fR \fI<PDFIUM_DIR>\fR
+Directory with libpdfium.so. Default: searched (see `doctor`)
+.TP
+\fB\-\-dpi\fR \fI<DPI>\fR [default: 100]
+Render DPI for analysis (blank, quality, orientation)
+.TP
+\fB\-\-max\-dim\fR \fI<MAX_DIM>\fR [default: 4096]
+Longest side of a rendered page in pixels
+.TP
+\fB\-\-pixels\fR
+Run the low\-resolution pixel pass on pages triage flags (scans, large images)
+.SH OCR
+.TP
+\fB\-\-ocr\fR
+OCR the pages triage routes to OCR (CPU PP\-OCRv5; models from \-\-models\-dir)
+.TP
+\fB\-\-ocr\-engine\fR \fI<OCR_ENGINE>\fR [default: cpu]
+OCR engine. `cpu`: PP\-OCRv5 here. `vl`: GPU reads every line. `fallback`: CPU first, weak lines to the GPU. `vl\-layout`: layout regions read by the GPU with per\-class prompts (tables with cells, LaTeX formulas, headings). `vl`, `fallback`, `vl\-layout` imply \-\-ocr and need \-\-vl\-url
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+cpu
+.IP \(bu 2
+vl
+.IP \(bu 2
+fallback
+.IP \(bu 2
+vl\-layout
+.RE
+.TP
+\fB\-\-ocr\-all\fR
+OCR every non\-blank page, also pages with a text layer; OCR output replaces the extracted text
+.TP
+\fB\-\-ocr\-dpi\fR \fI<OCR_DPI>\fR [default: 150]
+Render DPI for OCR
+.TP
+\fB\-\-models\-dir\fR \fI<MODELS_DIR>\fR
+Directory with the PP\-OCR ONNX models and dictionaries. Default: searched (see `doctor`)
+.TP
+\fB\-\-layout\-model\fR \fI<LAYOUT_MODEL>\fR
+PP\-DocLayout ONNX model for `vl\-layout`. Default: <models\-dir>/pp\-doclayoutv3.onnx
+.SH "GPU SERVER (PADDLEOCR-VL)"
+.TP
+\fB\-\-vl\-url\fR \fI<URL>\fR
+PaddleOCR\-VL server root (vLLM OpenAI API), e.g. http://gpu\-host:8118
+.TP
+\fB\-\-vl\-api\-key\fR \fI<VL_API_KEY>\fR
+API key, if the server requires one
+.TP
+\fB\-\-vl\-model\fR \fI<VL_MODEL>\fR
+Served model name. Default: the first model the server lists
+.TP
+\fB\-\-vl\-concurrency\fR \fI<VL_CONCURRENCY>\fR [default: 32]
+Concurrent requests to the server per page
+.TP
+\fB\-\-vl\-below\fR \fI<VL_BELOW>\fR [default: 0.9]
+`fallback` engine: lines the CPU read below this confidence (0..1) are re\-read on the GPU
+.SH EXTRA
+Writes <out>/<name>.json and <out>/<name>.md (and <out>/assets/ with \-\-save\-images).
+.SH VERSION
+v0.1.0 (f2a9761f4)

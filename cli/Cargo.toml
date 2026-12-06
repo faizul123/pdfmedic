@@ -1,5 +1,7 @@
 [package]
-name = "pdfpipe"
+name = "pdfmedic"
+description = "Rust pre-flight router for PDFs: triage, extract, OCR (CPU or GPU PaddleOCR-VL), export JSON/Markdown"
+repository = "https://github.com/faizul123/pdfmedic"
 version.workspace = true
 edition.workspace = true
 
@@ -24,6 +26,8 @@ stage-pixels = { path = "../crates/stage-pixels" }
 ocr-oar = { path = "../crates/ocr-oar" }
 ocr-vl = { path = "../crates/ocr-vl" }
 stage-ocr = { path = "../crates/stage-ocr" }
+clap_complete = "4.6.12"
+clap_mangen = "0.3.4"
 
 [features]
 # MuPDF backend: builds MuPDF from C source (a few minutes) and is AGPL-3.0.

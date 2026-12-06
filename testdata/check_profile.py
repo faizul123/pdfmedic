@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare `pdfpipe profile --json` output with profile_expected.json."""
+"""Compare `pdfmedic profile --json` output with profile_expected.json."""
 import json, sys
 import re
 snake = lambda x: re.sub(r"(?<!^)(?=[A-Z])", "_", x).lower() if isinstance(x, str) else x

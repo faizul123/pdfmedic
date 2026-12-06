@@ -4,7 +4,7 @@ A Rust pre-flight router for PDFs. It looks at every page first, cheaply, then d
 needs: skip it, extract it with Rust, or send it to OCR. The result is one canonical document object
 that exports to JSON or Markdown, with page numbers, bounding boxes and confidence on every block.
 
-The CLI binary is `pdfpipe`.
+The command is `pdfmedic` (`pdfpipe`, its former name, is kept as an alias by the installer).
 
 > Status: working prototype. Triage, extraction, quality checks, orientation, the pixel pass, CPU and GPU
 > OCR (PaddleOCR-VL), layout-first table/formula parsing, three PDF backends and the benchmark are built and
@@ -35,49 +35,59 @@ PDF -> metadata -> profile (triage) -> [pixel pass] -> render -> blank -> qualit
 Triage decides the route per page (`skip`, `rust_only`, `ocr`, `verify_text_layer`). OCR runs only on pages
 routed to it; text-layer pages keep their exact text.
 
-## Quick start
+## Install
 
-Requirements: Linux, a C compiler, Rust (the toolchain is pinned in `rust-toolchain.toml`).
+Requirements: Linux, a C compiler, Rust (toolchain pinned in `rust-toolchain.toml`).
 
 ```bash
-# 1. PDFium (PDF engine): download libpdfium.so into libs/pdfium/lib/
-#    from https://github.com/bblanchon/pdfium-binaries  (pdfium-linux-x64.tgz)
-mkdir -p libs/pdfium && tar -xzf pdfium-linux-x64.tgz -C libs/pdfium
+# 1. PDFium (PDF engine): download pdfium-linux-x64.tgz from https://github.com/bblanchon/pdfium-binaries
+mkdir -p libs/pdfium && tar -xzf pdfium-linux-x64.tgz -C libs/pdfium     # gives libs/pdfium/lib/libpdfium.so
 
-# 2. Build
-cargo build --release
-
-# 3. OCR models (only needed for --ocr), ~38 MB; WITH_LAYOUT=1 adds the 124 MB layout model
+# 2. OCR models (only for OCR), ~38 MB; WITH_LAYOUT=1 adds the 124 MB layout model for --ocr-engine vl-layout
 scripts/fetch_models.sh
+
+# 3a. Install as a command (default ~/.local; --prefix DIR, --with-layout, --mupdf)
+scripts/install.sh
+export PATH="$HOME/.local/bin:$PATH"          # if not already on PATH
+pdfmedic doctor                               # what is found, what is missing
+
+# 3b. ...or just build and run from the checkout
+cargo build --release && ./target/release/pdfmedic doctor
 ```
+
+The installer puts `pdfmedic` (+ `pdfmedic` alias) in `PREFIX/bin`, PDFium and the models in
+`PREFIX/share/pdfmedic/`, man pages (`man pdfmedic`, `man pdfmedic-run`) and bash/zsh completions in
+`PREFIX/share/`. The command finds PDFium and the models from any directory: flag or environment
+variable first, then `./libs` and `./models`, then `$PDFMEDIC_HOME` or `~/.local/share/pdfmedic`, then
+`<binary dir>/../share/pdfmedic`, `/usr/local/share/pdfmedic`, `/usr/share/pdfmedic`. `scripts/install.sh --uninstall` removes it.
 
 ## Usage
 
 ```bash
 # Full pipeline: JSON + Markdown next to each other in out/
-./target/release/pdfpipe run file.pdf --out out --format json,md
+pdfmedic run file.pdf --out out --format json,md
 
 # Everything: pixel pass, OCR, saved page images, bbox comments in the Markdown
-./target/release/pdfpipe run file.pdf --out out --format json,md \
+pdfmedic run file.pdf --out out --format json,md \
     --pixels --ocr --save-images --with-provenance
 
 # Fast triage only (no rendering): what is on each page, and where
-./target/release/pdfpipe profile file.pdf --verbose
-./target/release/pdfpipe profile file.pdf --pages 1-50 --pixels --json profile.json
+pdfmedic profile file.pdf --verbose
+pdfmedic profile file.pdf --pages 1-50 --pixels --json profile.json
 
 # A whole folder
 for f in invoices/*.pdf; do
-  ./target/release/pdfpipe run "$f" --out out/invoices --format json,md --ocr --pixels
+  pdfmedic run "$f" --out out/invoices --format json,md --ocr --pixels
 done
 
 # GPU OCR: PaddleOCR-VL served by vLLM (OpenAI API) on a GPU server
 export PADDLE_VL_URL=http://gpu-host:8118          # optional: PADDLE_VL_API_KEY, PADDLE_VL_MODEL
-./target/release/pdfpipe run scan.pdf --out out --format json,md --ocr-engine vl        # GPU reads every line
-./target/release/pdfpipe run scan.pdf --out out --format json,md --ocr-engine fallback  # CPU first, weak lines to GPU
+pdfmedic run scan.pdf --out out --format json,md --ocr-engine vl        # GPU reads every line
+pdfmedic run scan.pdf --out out --format json,md --ocr-engine fallback  # CPU first, weak lines to GPU
 
 # Layout-first, like PaddleX: PP-DocLayoutV3 finds regions, each goes to the GPU with its prompt
 WITH_LAYOUT=1 scripts/fetch_models.sh                                                  # + layout model, 124 MB
-./target/release/pdfpipe run paper.pdf --out out --format json,md --ocr-engine vl-layout --ocr-all
+pdfmedic run paper.pdf --out out --format json,md --ocr-engine vl-layout --ocr-all
 ```
 
 `vl-layout` gives tables with structure (cells, row/column spans, Markdown and HTML), formulas as LaTeX,
@@ -91,8 +101,33 @@ not positions); each line crop is sent to PaddleOCR-VL with the `OCR:` prompt, `
 on a line after a retry, that line keeps the CPU reading and a warning is printed; per-page
 `ocr.models` in the JSON shows how many lines each model read.
 
-Useful options: `--dpi`, `--max-dim` (render size cap), `--pdfium-dir` (or `PDFIUM_LIB_DIR`),
-`--models-dir` (or `OCR_MODELS_DIR`), `--ocr-dpi`, `--px-dpi`.
+Every command has `--help` with grouped options, examples, exit codes and environment variables
+(`pdfmedic run --help`, `man pdfmedic-run`). Useful options: `--dpi`, `--max-dim`, `--pdfium-dir`
+(`PDFIUM_LIB_DIR`), `--models-dir` (`OCR_MODELS_DIR`), `--ocr-dpi`, `--px-dpi` (profile).
+
+## Using it from other programs
+
+`pdfmedic` is built to be driven by scripts, services and AI agents:
+
+| What | How |
+|---|---|
+| Learn every option | `pdfmedic describe` prints all commands and options as JSON (type, default, env var, allowed values, group, help, exit codes); committed as [`docs/cli.json`](docs/cli.json) |
+| One JSON result | `--message-format json` (or `PDFMEDIC_MESSAGE_FORMAT=json`): exactly one JSON object on stdout, progress and warnings on stderr; errors are `{"ok":false,"error":{"kind","exit_code","message"}}` |
+| Quiet runs | `-q` silences stderr progress |
+| Exit codes | `0` ok, `1` failure, `2` usage, `3` bad input (missing / not a PDF / damaged), `4` missing component (PDFium, models, backend), `5` GPU server |
+| Health check | `pdfmedic doctor [--message-format json]` reports PDFium, models, layout model, GPU server (exit 4 if PDFium is missing) |
+| Shell and docs | `pdfmedic completions bash\|zsh\|fish`, `pdfmedic man [command]`, [`docs/man/`](docs/man) |
+| Configuration | every option has a flag; secrets and endpoints also come from env vars (`PADDLE_VL_URL`, `PADDLE_VL_API_KEY`, `PDFIUM_LIB_DIR`, `OCR_MODELS_DIR`, `LAYOUT_MODEL`) |
+
+```bash
+pdfmedic run scan.pdf --ocr-engine vl --message-format json -q
+# {"ok":true,"command":"run","input":"scan.pdf","outputs":["out/scan.json","out/scan.md"],"pages":1,
+#  "ocr":{"engine":"...","pages_ocr":1},"stats":{"wall_ms":...,"cpu_ms":...,"peak_rss_kb":...,"stage_ms":{...}}}
+pdfmedic describe | jq '.commands[] | select(.name=="run") | .arguments[] | {long,type,default,env}'
+```
+
+The output document itself (`<out>/<name>.json`) is described in `crates/pipeline-core/src/model.rs`.
+After changing options run `scripts/gen_docs.sh`; a test fails if `docs/cli.json` is stale.
 
 ## Measured performance
 
@@ -112,7 +147,7 @@ Useful options: `--dpi`, `--max-dim` (render size cap), `--pdfium-dir` (or `PDFI
 ## Repository layout
 
 ```
-cli/                  pdfpipe binary
+cli/                  `pdfmedic` binary (args, exit codes, describe, doctor, path lookup, bench); tests in cli/tests
 crates/
   pipeline-core/      traits, document model, geometry, metrics
   backend-pdfium/     PDF backend on pdfium-render (default)
@@ -125,7 +160,8 @@ crates/
   ocr-vl/             GPU OCR engine (PaddleOCR-VL over the vLLM OpenAI API)
   stage-ocr/          OCR stage
   export/             JSON and Markdown exporters
-scripts/              model download
+scripts/              install.sh, fetch_models.sh, fetch_realworld.sh, gen_docs.sh
+docs/                 generated CLI reference: cli.json (machine description), man/ pages
 testdata/             generators for test PDFs and ground-truth checkers
 Plan.md               design, findings, measurements, open items
 ```
@@ -148,7 +184,7 @@ python3 testdata/check_ocr.py out/ocr_eval/ocr_eval.json testdata/ocr_expected.j
 
 Done: triage, pixel pass, extraction, quality, orientation, blank detection, metadata, CPU OCR, GPU OCR
 (PaddleOCR-VL via vLLM: `vl`, `fallback`, `vl-layout`), table structure and formulas through `vl-layout`,
-lopdf and MuPDF backends, `pdfpipe bench` + `Scorecard.md`, JSON/Markdown export.
+lopdf and MuPDF backends, `pdfmedic bench` + `Scorecard.md`, JSON/Markdown export.
 
 Not done:
 - Table structure from the text layer alone (tables are parsed only through `--ocr-engine vl-layout`), multi-page table merging

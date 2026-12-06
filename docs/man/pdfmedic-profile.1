@@ -1,0 +1,70 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH pdfmedic-profile 1  "pdfmedic-profile 0.1.0 (f2a9761f4)" 
+.SH NAME
+pdfmedic\-profile \- Fast per\-page triage (text, language, scans, tables, charts, seals) without rendering
+.SH SYNOPSIS
+\fBpdfmedic profile\fR [\fB\-\-message\-format\fR] [\fB\-\-pdfium\-dir\fR] [\fB\-\-backend\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-pages\fR] [\fB\-\-json\fR] [\fB\-\-verbose\fR] [\fB\-\-pixels\fR] [\fB\-\-px\-dpi\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIPDF\fR> 
+.SH DESCRIPTION
+Fast per\-page triage (text, language, scans, tables, charts, seals) without rendering
+.SH OPTIONS
+.TP
+\fB\-\-message\-format\fR \fI<MESSAGE_FORMAT>\fR [default: human]
+`human` prints readable text on stdout. `json` prints exactly one JSON object on stdout (the result, or `{"ok":false,"error":...}`) and sends progress and warnings to stderr
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+human
+.IP \(bu 2
+json
+.RE
+.TP
+\fB\-\-pdfium\-dir\fR \fI<PDFIUM_DIR>\fR
+Directory with libpdfium.so. Default: searched (see `doctor`)
+.TP
+\fB\-\-backend\fR \fI<BACKEND>\fR [default: pdfium]
+PDF library to use
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+pdfium
+.IP \(bu 2
+lopdf
+.IP \(bu 2
+mupdf
+.RE
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Suppress progress and informational messages on stderr (errors still print)
+.TP
+\fB\-\-pages\fR \fI<RANGE>\fR
+Page range, 1\-based inclusive: `7` or `1\-50`. Default: all pages
+.TP
+\fB\-\-json\fR \fI<FILE>\fR
+Also write the full per\-page profiles as JSON to this file
+.TP
+\fB\-\-verbose\fR
+Also print the position of every table / chart / seal candidate
+.TP
+\fB\-\-pixels\fR
+Run the low\-resolution pixel pass on pages the triage flags
+.TP
+\fB\-\-px\-dpi\fR \fI<PX_DPI>\fR [default: 72]
+Render DPI for the pixel pass
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+<\fIPDF\fR>
+PDF file to profile
+.SH VERSION
+v0.1.0 (f2a9761f4)

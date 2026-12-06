@@ -1,0 +1,78 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH pdfmedic 1  "pdfmedic 0.1.0 (f2a9761f4)" 
+.SH NAME
+pdfmedic \- Pre\-flight router for PDFs: triage every page, then skip it, extract it, or OCR it
+.SH SYNOPSIS
+\fBpdfmedic\fR [\fB\-\-message\-format\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIsubcommands\fR>
+.SH DESCRIPTION
+pdfmedic looks at every page of a PDF first, cheaply, and decides what the page needs: skip it, extract text with Rust, or send it to OCR. The result is one document with page numbers, bounding boxes and a confidence on every block, exported as JSON (full detail) or Markdown.
+.PP
+OCR engines: `cpu` (PaddleOCR PP\-OCRv5 on this machine), `vl` / `fallback` (PaddleOCR\-VL on a GPU server over the vLLM OpenAI API) and `vl\-layout` (layout model finds regions, the GPU reads each with the right prompt: tables with cell structure, formulas as LaTeX, headings).
+.SH OPTIONS
+.TP
+\fB\-\-message\-format\fR \fI<MESSAGE_FORMAT>\fR [default: human]
+`human` prints readable text on stdout. `json` prints exactly one JSON object on stdout (the result, or `{"ok":false,"error":...}`) and sends progress and warnings to stderr
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+human
+.IP \(bu 2
+json
+.RE
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Suppress progress and informational messages on stderr (errors still print)
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.SH SUBCOMMANDS
+.TP
+pdfmedic\-run(1)
+Run the pipeline on a PDF and write JSON and/or Markdown
+.TP
+pdfmedic\-profile(1)
+Fast per\-page triage (text, language, scans, tables, charts, seals) without rendering
+.TP
+pdfmedic\-doctor(1)
+Check that PDFium, OCR models and the GPU server are available
+.TP
+pdfmedic\-describe(1)
+Print every command and option as JSON, for other programs and agents
+.TP
+pdfmedic\-completions(1)
+Print a shell completion script (bash, zsh, fish, elvish, powershell)
+.TP
+pdfmedic\-man(1)
+Print a man page (roff): `pdfmedic man` for the overview, `pdfmedic man run` for one command
+.TP
+pdfmedic\-bench(1)
+Benchmark PDF backends x capabilities x files and write a scorecard
+.TP
+pdfmedic\-help(1)
+Print this message or the help of the given subcommand(s)
+.SH EXTRA
+EXAMPLES:
+  pdfmedic run report.pdf \-\-out out                          extract text, write out/report.json + .md
+  pdfmedic run scan.pdf \-\-ocr \-\-pixels                       OCR scanned pages on the CPU
+  pdfmedic run scan.pdf \-\-ocr\-engine vl \-\-vl\-url http://gpu:8118
+  pdfmedic run paper.pdf \-\-ocr\-engine vl\-layout \-\-ocr\-all    tables and formulas through the GPU
+  pdfmedic run a.pdf \-\-message\-format json                   one JSON result object on stdout
+  pdfmedic profile big.pdf \-\-pages 1\-50                      fast triage table, no rendering
+  pdfmedic doctor                                            check PDFium, models, GPU server
+  pdfmedic describe                                          every option as JSON (for tools)
+
+EXIT CODES:
+  0 ok   1 failure   2 usage   3 bad input   4 missing component (see `doctor`)   5 GPU server
+
+ENVIRONMENT:
+  PDFIUM_LIB_DIR  OCR_MODELS_DIR  LAYOUT_MODEL  PADDLE_VL_URL  PADDLE_VL_API_KEY  PADDLE_VL_MODEL
+  PDFMEDIC_HOME (data dir)  PDFMEDIC_MESSAGE_FORMAT (human|json)
+.SH VERSION
+v0.1.0 (f2a9761f4)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Download the PP-OCRv5 ONNX models and dictionaries used by `pdfpipe run --ocr` into ./models.
+# Download the PP-OCRv5 ONNX models and dictionaries used by `pdfmedic run --ocr` into ./models.
 # Source: https://github.com/GreatV/oar-ocr/releases (v0.3.0), PaddleOCR models, Apache-2.0.
 set -euo pipefail
 DIR="${1:-models}"

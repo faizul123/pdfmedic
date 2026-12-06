@@ -1,4 +1,4 @@
-# pdfmedic (CLI: `pdfpipe`)
+# pdfmedic (command: `pdfmedic`, alias `pdfpipe`)
 
 Rust pre-flight router for PDFs: triage every page cheaply, then skip it, extract it with Rust, or OCR it.
 Output is one document model (JSON / Markdown) with page, bbox and confidence on every block.
@@ -7,7 +7,8 @@ original brief (evaluate Rust PDF libraries per capability, with memory/CPU/thre
 
 ## Build, test, run
 ```bash
-cargo build --release                 # binary: target/release/pdfpipe
+cargo build --release                 # binary: target/release/pdfmedic
+scripts/install.sh                    # install as a command (~/.local; PDFium, models, man pages, completions)
 cargo test --workspace                # unit tests
 cargo clippy --workspace --all-targets
 cargo build --release --features mupdf   # MuPDF backend: slow C build, AGPL-3.0, off by default
@@ -18,10 +19,23 @@ holds env for the MuPDF build (fontconfig, bindgen). Toolchain pinned in `rust-t
 Real-world PDFs: `scripts/fetch_realworld.sh` -> `testdata/realworld/` (ignored).
 
 ```bash
-pdfpipe run f.pdf --out out --format json,md [--pixels] [--ocr] [--ocr-engine cpu|vl|fallback|vl-layout] [--ocr-all]
-pdfpipe profile f.pdf --verbose        # fast triage only
-pdfpipe bench files... --out Scorecard.md   # backends x capabilities benchmark
+pdfmedic run f.pdf --out out --format json,md [--pixels] [--ocr] [--ocr-engine cpu|vl|fallback|vl-layout] [--ocr-all]
+pdfmedic profile f.pdf --verbose        # fast triage only
+pdfmedic bench files... --out Scorecard.md   # backends x capabilities benchmark
+pdfmedic doctor                         # PDFium / models / GPU server found?
+pdfmedic describe                       # all options as JSON (docs/cli.json)
 ```
+
+## CLI contract (other programs depend on it; `cli/tests/cli.rs` guards it)
+- Exit codes: 0 ok, 1 failure, 2 usage, 3 bad input, 4 missing component (PDFium/models/backend), 5 GPU server.
+  Defined in `cli/src/exit.rs`; classify new errors with `tag(ExitKind::...)`.
+- `--message-format json`: exactly one JSON object on stdout (result or `{"ok":false,"error":{kind,exit_code,message}}`),
+  human text on stderr; `-q` silences it. Commands return `Option<Value>` from `execute()` in `cli/src/main.rs`.
+- Options live only in `cli/src/args.rs` (doc comments = help text). `describe` is built from that definition.
+  After changing options run `scripts/gen_docs.sh` (updates `docs/cli.json`, `docs/man/`); a test fails if stale.
+- PDFium/models are found from any directory (`cli/src/paths.rs`): flag/env, ./libs, ./models, `$PDFMEDIC_HOME`,
+  `~/.local/share/pdfmedic`, `<bin>/../share/pdfmedic`, /usr/local/share, /usr/share. Never default to cwd-only paths.
+- Usage errors (e.g. missing `--vl-url`) must be raised before environment checks so exit codes do not depend on what is installed.
 
 ## Architecture (workspace crates)
 - `pipeline-core`: traits (`PdfDoc`, `PdfBackend`, `Stage`, `OcrEngine`), document model (`Block`, `TableData`,
@@ -56,6 +70,7 @@ pdfpipe bench files... --out Scorecard.md   # backends x capabilities benchmark
   generated (`testdata/gen_*.py`); accuracy suites: `testdata/check_profile.py`, `testdata/check_ocr.py`
   (`pdfpipe run testdata/ocr_eval.pdf ... && python3 testdata/check_ocr.py out/.../ocr_eval.json testdata/ocr_expected.json`).
 - Keep stages independent of the PDF library: go through `PdfDoc`.
+- The package/binary is `pdfmedic`; `pdfpipe` exists only as an installer-made symlink. Plan.md sections before 21 say `pdfpipe`.
 - Tests next to the code; fake engines for stage tests (see `stage-ocr`).
 
 ## Git

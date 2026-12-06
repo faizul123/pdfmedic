@@ -1,0 +1,36 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH pdfmedic-describe 1  "pdfmedic-describe 0.1.0 (f2a9761f4)" 
+.SH NAME
+pdfmedic\-describe \- Print every command and option as JSON, for other programs and agents
+.SH SYNOPSIS
+\fBpdfmedic describe\fR [\fB\-\-message\-format\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] 
+.SH DESCRIPTION
+Print every command and option as JSON, for other programs and agents
+.SH OPTIONS
+.TP
+\fB\-\-message\-format\fR \fI<MESSAGE_FORMAT>\fR [default: human]
+`human` prints readable text on stdout. `json` prints exactly one JSON object on stdout (the result, or `{"ok":false,"error":...}`) and sends progress and warnings to stderr
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+human
+.IP \(bu 2
+json
+.RE
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Suppress progress and informational messages on stderr (errors still print)
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.SH EXTRA
+Always JSON. Fields per option: id, kind (positional|option|flag), long, short, type, required, repeatable, default, env, values, help, group. Also exit codes and outputs.
+.SH VERSION
+v0.1.0 (f2a9761f4)

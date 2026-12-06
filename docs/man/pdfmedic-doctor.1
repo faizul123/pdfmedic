@@ -1,0 +1,48 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH pdfmedic-doctor 1  "pdfmedic-doctor 0.1.0 (f2a9761f4)" 
+.SH NAME
+pdfmedic\-doctor \- Check that PDFium, OCR models and the GPU server are available
+.SH SYNOPSIS
+\fBpdfmedic doctor\fR [\fB\-\-message\-format\fR] [\fB\-\-pdfium\-dir\fR] [\fB\-\-models\-dir\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-\-vl\-url\fR] [\fB\-\-vl\-api\-key\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] 
+.SH DESCRIPTION
+Check that PDFium, OCR models and the GPU server are available
+.SH OPTIONS
+.TP
+\fB\-\-message\-format\fR \fI<MESSAGE_FORMAT>\fR [default: human]
+`human` prints readable text on stdout. `json` prints exactly one JSON object on stdout (the result, or `{"ok":false,"error":...}`) and sends progress and warnings to stderr
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+human
+.IP \(bu 2
+json
+.RE
+.TP
+\fB\-\-pdfium\-dir\fR \fI<PDFIUM_DIR>\fR
+Directory with libpdfium.so (default: searched)
+.TP
+\fB\-\-models\-dir\fR \fI<MODELS_DIR>\fR
+Directory with the OCR models (default: searched)
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Suppress progress and informational messages on stderr (errors still print)
+.TP
+\fB\-\-vl\-url\fR \fI<URL>\fR
+GPU server to test (default: $PADDLE_VL_URL; skipped when unset)
+.TP
+\fB\-\-vl\-api\-key\fR \fI<VL_API_KEY>\fR
+API key for the server, if any
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.SH EXTRA
+Exit code 4 when PDFium is missing (it is required); models and the server are reported but optional. Use \-\-message\-format json for a machine\-readable report.
+.SH VERSION
+v0.1.0 (f2a9761f4)
